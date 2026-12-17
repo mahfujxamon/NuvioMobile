@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.nuvio.app.core.ui.NuvioBottomSheetActionRow
 import com.nuvio.app.core.ui.NuvioBottomSheetDivider
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
+import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
@@ -32,6 +33,9 @@ import com.nuvio.app.core.ui.nuvioTypeScale
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_delete
+import nuvio.composeapp.generated.resources.downloads_save_subtitles
+import nuvio.composeapp.generated.resources.downloads_subtitles_export_empty
+import nuvio.composeapp.generated.resources.downloads_subtitles_exported
 import nuvio.composeapp.generated.resources.action_play
 import nuvio.composeapp.generated.resources.action_resume
 import nuvio.composeapp.generated.resources.action_retry
@@ -49,11 +53,14 @@ internal fun DownloadActionSheet(
     onToggleTransfer: () -> Unit,
     onOpenDetails: () -> Unit,
     onDelete: () -> Unit,
+    onExportSubtitles: suspend () -> Int,
 ) {
     if (item == null) return
     val tokens = MaterialTheme.nuvio
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
+    val subtitlesExportedText = stringResource(Res.string.downloads_subtitles_exported)
+    val subtitlesExportEmptyText = stringResource(Res.string.downloads_subtitles_export_empty)
 
     fun dismissAfter(action: () -> Unit) {
         action()
@@ -104,6 +111,21 @@ internal fun DownloadActionSheet(
                     icon = Icons.Rounded.Refresh,
                     title = stringResource(Res.string.action_retry),
                     onClick = { dismissAfter(onToggleTransfer) },
+                )
+            }
+            if (item.status == DownloadStatus.Completed) {
+                NuvioBottomSheetActionRow(
+                    icon = Icons.Rounded.Download,
+                    title = stringResource(Res.string.downloads_save_subtitles),
+                    onClick = {
+                        coroutineScope.launch {
+                            val count = onExportSubtitles()
+                            NuvioToastController.show(
+                                if (count > 0) "$subtitlesExportedText ($count)" else subtitlesExportEmptyText,
+                            )
+                            dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss)
+                        }
+                    },
                 )
             }
             NuvioBottomSheetActionRow(
