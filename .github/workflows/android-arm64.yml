@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-arm64-v2-${{ github.ref }}
@@ -59,8 +59,8 @@ jobs:
           printf '%s' "${RELEASE_KEYSTORE_BASE64}" | base64 --decode > "${keystore_path}"
           printf '%s' "${RELEASE_PROPERTIES_BASE64}" | base64 --decode > local.properties
 
-          sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
-          printf '\nNUVIO_RELEASE_STORE_FILE=%s\n' "${keystore_path}" >> local.properties
+          sed -i -E '/^[[:space:]]*(sdk\\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
+          printf '\\nNUVIO_RELEASE_STORE_FILE=%s\\n' "${keystore_path}" >> local.properties
 
           required_properties=(
             NUVIO_RELEASE_STORE_PASSWORD
@@ -102,10 +102,33 @@ jobs:
           cp "$APK" "build-artifacts/NuvioMobile-full-arm64-v8a-${{ steps.signing.outputs.mode }}.apk"
           sha256sum build-artifacts/*.apk | tee build-artifacts/SHA256SUMS.txt
 
-      - name: Upload ARM64 APK
+      - name: Upload ARM64 APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: NuvioMobile-full-arm64-v8a-${{ steps.signing.outputs.mode }}
           path: build-artifacts/*
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish APK on public GitHub Releases
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nuvio-${{ steps.signing.outputs.mode }}-${{ github.run_number }}
+          name: NuvioMobile ARM64 - ${{ steps.signing.outputs.mode }} (Build ${{ github.run_number }})
+          prerelease: true
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            build-artifacts/*.apk
+            build-artifacts/SHA256SUMS.txt
+          body: |
+            Automated ARM64 APK build from branch `feature/advanced-download-manager`.
+
+            Signing mode: `${{ steps.signing.outputs.mode }}`.
+
+            ${{ steps.signing.outputs.mode == 'debug-signed-test' && 'TEST BUILD: signed with the Android debug key. It is installable for testing, but cannot update an app installed with the official release signing key.' || 'Release-signed build.' }}
+
+            Download the APK asset below. The SHA256SUMS.txt file contains its checksum.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
