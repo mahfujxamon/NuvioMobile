@@ -126,6 +126,7 @@ object DownloadsRepository {
         episodeTitle: String?,
         episodeThumbnail: String?,
         stream: StreamItem,
+        queueOnly: Boolean = false,
     ): DownloadEnqueueResult {
         ensureLoaded()
 
@@ -169,6 +170,7 @@ object DownloadsRepository {
         var replacedExisting = false
         val currentItems = _uiState.value.items.toMutableList()
         val existing = currentItems.firstOrNull { it.logicalContentKey == logicalKey }
+        if (existing != null && queueOnly) return DownloadEnqueueResult.AlreadyQueued
         if (existing != null) {
             replacedExisting = true
             activeHandles.remove(existing.id)?.cancel()
@@ -219,7 +221,7 @@ object DownloadsRepository {
             sourceSubtitles = stream.externalSubtitles,
             localFileUri = null,
             fileName = fileName,
-            status = DownloadStatus.Downloading,
+            status = if (queueOnly) DownloadStatus.Queued else DownloadStatus.Downloading,
             downloadedBytes = 0L,
             totalBytes = null,
             errorMessage = null,
@@ -230,13 +232,34 @@ object DownloadsRepository {
         currentItems.add(0, item)
         publish(currentItems)
         persist()
-        startDownload(item)
+        if (!queueOnly) startDownload(item)
 
-        return if (replacedExisting) {
-            DownloadEnqueueResult.Replaced
-        } else {
-            DownloadEnqueueResult.Started
+        return when {
+            queueOnly -> DownloadEnqueueResult.Queued
+            replacedExisting -> DownloadEnqueueResult.Replaced
+            else -> DownloadEnqueueResult.Started
         }
+    }
+
+    fun startQueuedDownloads() {
+        ensureLoaded()
+        if (_uiState.value.items.any { it.status == DownloadStatus.Downloading }) return
+        val next = _uiState.value.items
+            .filter { it.status == DownloadStatus.Queued }
+            .minByOrNull { it.createdAtEpochMs }
+            ?: return
+        val starting = next.copy(
+            status = DownloadStatus.Downloading,
+            errorMessage = null,
+            updatedAtEpochMs = DownloadsClock.nowEpochMs(),
+        )
+        replaceItem(starting)
+        persist()
+        startDownload(starting)
+    }
+
+    fun startAllQueuedDownloads() {
+        startQueuedDownloads()
     }
 
     fun pauseDownload(downloadId: String) {
@@ -380,6 +403,7 @@ object DownloadsRepository {
                         updatedAtEpochMs = DownloadsClock.nowEpochMs(),
                     )
                 }
+                startQueuedDownloads()
             },
             onFailure = { message ->
                 activeHandles.remove(item.id)
@@ -394,6 +418,7 @@ object DownloadsRepository {
                         )
                     }
                 }
+                startQueuedDownloads()
             },
             onPaused = {
                 activeHandles.remove(item.id)
@@ -401,6 +426,7 @@ object DownloadsRepository {
                     if (current.status != DownloadStatus.Downloading) return@mutateItem current
                     current.copy(status = DownloadStatus.Paused, errorMessage = null)
                 }
+                startQueuedDownloads()
             },
         )
 
