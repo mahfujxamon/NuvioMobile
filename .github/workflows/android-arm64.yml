@@ -13,8 +13,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-arm64-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-arm64-v2-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -40,7 +40,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build full release APKs
-        run: ./gradlew :androidApp:assembleFullRelease --no-daemon --stacktrace -PreleaseMinifyEnabled=false
+        run: ./gradlew :androidApp:assembleFullRelease --no-daemon --console=plain --stacktrace -PreleaseMinifyEnabled=false
         env:
           CI: true
 
