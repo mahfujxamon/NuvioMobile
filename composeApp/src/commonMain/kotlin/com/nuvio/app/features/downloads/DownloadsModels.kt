@@ -14,6 +14,7 @@ import org.jetbrains.compose.resources.getString
 
 @Serializable
 enum class DownloadStatus {
+    Queued,
     Downloading,
     Paused,
     Completed,
@@ -87,6 +88,9 @@ data class DownloadsUiState(
 
     val completedItems: List<DownloadItem>
         get() = items.filter { it.status == DownloadStatus.Completed }
+
+    val queuedItems: List<DownloadItem>
+        get() = items.filter { it.status == DownloadStatus.Queued }
 }
 
 @Serializable
@@ -99,6 +103,8 @@ data class DownloadTorrentSource(
 
 enum class DownloadEnqueueResult {
     Started,
+    Queued,
+    AlreadyQueued,
     Replaced,
     MissingUrl,
     UnsupportedFormat,
@@ -106,7 +112,7 @@ enum class DownloadEnqueueResult {
 
     fun toastMessage(): String = runBlocking {
         when (this@DownloadEnqueueResult) {
-            Started -> getString(Res.string.downloads_enqueue_started)
+            Started, Queued, AlreadyQueued -> getString(Res.string.downloads_enqueue_started)
             Replaced -> getString(Res.string.downloads_enqueue_replaced)
             MissingUrl -> getString(Res.string.downloads_enqueue_missing_url)
             UnsupportedFormat -> getString(Res.string.downloads_enqueue_unsupported_format)
