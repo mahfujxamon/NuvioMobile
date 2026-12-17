@@ -21,6 +21,9 @@ jobs:
     name: Build full ARM64 release APK
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    env:
+      RELEASE_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -38,6 +41,44 @@ jobs:
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
+
+      - name: Configure release signing
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${RELEASE_PROPERTIES_BASE64}" ]]; then
+            echo "::error::Missing GitHub Actions secret NUVIO_LOCAL_PROPERTIES_BASE64. Configure the same release secrets used by android-release.yml in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if [[ -z "${RELEASE_KEYSTORE_BASE64}" ]]; then
+            echo "::error::Missing GitHub Actions secret NUVIO_RELEASE_KEYSTORE_BASE64. Configure the same release keystore secret used by android-release.yml."
+            exit 1
+          fi
+
+          keystore_path="${RUNNER_TEMP}/nuvio-release.jks"
+          printf '%s' "${RELEASE_KEYSTORE_BASE64}" | base64 --decode > "${keystore_path}"
+          printf '%s' "${RELEASE_PROPERTIES_BASE64}" | base64 --decode > local.properties
+
+          sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
+          printf '\nNUVIO_RELEASE_STORE_FILE=%s\n' "${keystore_path}" >> local.properties
+
+          required_properties=(
+            NUVIO_RELEASE_STORE_PASSWORD
+            NUVIO_RELEASE_KEY_ALIAS
+            NUVIO_RELEASE_KEY_PASSWORD
+          )
+          for property_name in "${required_properties[@]}"; do
+            if ! grep -Eq "^${property_name}=.+" local.properties; then
+              echo "::error::Missing required release property: ${property_name} in NUVIO_LOCAL_PROPERTIES_BASE64."
+              exit 1
+            fi
+          done
+
+          if [[ ! -s "${keystore_path}" ]]; then
+            echo "::error::Decoded release keystore is empty."
+            exit 1
+          fi
 
       - name: Build full release APKs
         run: ./gradlew :androidApp:assembleFullRelease --no-daemon --console=plain --stacktrace --max-workers=2 -PreleaseMinifyEnabled=false
