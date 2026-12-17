@@ -128,6 +128,13 @@ internal actual object DownloadsLiveStatusPlatform {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
 
         when (item.status) {
+            DownloadStatus.Queued -> {
+                notificationBuilder
+                    .setOngoing(false)
+                    .setAutoCancel(false)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setProgress(0, 0, false)
+            }
             DownloadStatus.Downloading -> {
                 notificationBuilder
                     .setOngoing(true)
@@ -185,6 +192,7 @@ internal actual object DownloadsLiveStatusPlatform {
     private fun buildSubtitle(item: DownloadItem): String {
         val detail = item.displaySubtitle
         return when (item.status) {
+            DownloadStatus.Queued -> runBlocking { getString(Res.string.downloads_live_queued) }
             DownloadStatus.Downloading -> {
                 val downloaded = formatBytes(item.downloadedBytes)
                 val total = item.totalBytes?.let(::formatBytes)
