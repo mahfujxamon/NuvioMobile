@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: false
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -41,7 +43,8 @@ jobs:
       - name: Install required Android SDK packages
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-37-ext1" "build-tools;37.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          sdkmanager "platform-tools" "build-tools;37.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          sdkmanager --channel=3 "platforms;android-37-ext1"
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
