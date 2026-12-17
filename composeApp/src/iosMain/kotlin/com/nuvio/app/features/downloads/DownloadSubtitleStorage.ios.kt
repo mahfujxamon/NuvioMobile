@@ -25,6 +25,17 @@ internal actual class DownloadSubtitleStorage actual constructor(localVideoUri: 
         path(fileName).takeIf { NSFileManager.defaultManager.fileExistsAtPath(it) }
             ?.let { NSURL.fileURLWithPath(it).absoluteString }
 
+    actual fun exportToDownloads(displayName: String, text: String): Boolean = runCatching {
+        require(displayName.isNotBlank() && '/' !in displayName && displayName != "." && displayName != "..")
+        val documents = requireNotNull(NSFileManager.defaultManager.URLsForDirectory(
+            platform.Foundation.NSDocumentDirectory,
+            platform.Foundation.NSUserDomainMask,
+        ).firstOrNull()?.path)
+        val exportDirectory = "$documents/Nuvio/Subtitles"
+        check(NSFileManager.defaultManager.createDirectoryAtPath(exportDirectory, true, null, null))
+        NSString.create(string = text).writeToFile("$exportDirectory/$displayName", true, NSUTF8StringEncoding, null)
+    }.getOrDefault(false)
+
     actual fun remove() {
         NSFileManager.defaultManager.removeItemAtPath(directory, null)
     }
