@@ -72,6 +72,27 @@ internal object DownloadSubtitles {
         Unit
     }
 
+    suspend fun export(item: DownloadItem): Int = withContext(Dispatchers.IO) {
+        val localVideoUri = item.localFileUri?.takeIf { it.startsWith("file:") } ?: return@withContext 0
+        val storage = DownloadSubtitleStorage(localVideoUri)
+        val tracks = readManifest(storage).tracks
+        val safeTitle = item.fileName.substringBeforeLast('.', item.title)
+            .replace(Regex("[^A-Za-z0-9._-]+"), "_")
+            .trim('_')
+            .ifBlank { "Nuvio_video" }
+        var exported = 0
+        tracks.forEachIndexed { index, track ->
+            val body = storage.read(track.fileName) ?: return@forEachIndexed
+            val extension = track.fileName.substringAfterLast('.', "srt")
+                .lowercase().takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "srt"
+            val language = track.language.replace(Regex("[^A-Za-z0-9_-]+"), "_")
+                .trim('_').ifBlank { "und" }
+            val displayName = safeTitle + "_" + language + "_" + (index + 1) + "." + extension
+            if (storage.exportToDownloads(displayName, body)) exported += 1
+        }
+        exported
+    }
+
     fun localSubtitles(localVideoUri: String): List<StreamSubtitle> {
         if (!localVideoUri.startsWith("file:")) return emptyList()
         val storage = DownloadSubtitleStorage(localVideoUri)
