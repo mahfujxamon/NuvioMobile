@@ -494,6 +494,7 @@ private fun List<DownloadItem>.downloadedEntries(): List<DownloadedEntry> {
 
 private fun DownloadItem.toggleTransfer() {
     when (status) {
+        DownloadStatus.Queued -> DownloadsRepository.startQueuedDownloads()
         DownloadStatus.Downloading -> DownloadsRepository.pauseDownload(id)
         DownloadStatus.Paused -> DownloadsRepository.resumeDownload(id)
         DownloadStatus.Failed -> DownloadsRepository.retryDownload(id)
