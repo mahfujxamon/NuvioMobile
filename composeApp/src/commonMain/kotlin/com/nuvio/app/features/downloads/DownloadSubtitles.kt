@@ -126,5 +126,6 @@ internal expect class DownloadSubtitleStorage(localVideoUri: String) {
     fun read(fileName: String): String?
     fun write(fileName: String, text: String)
     fun localFileUri(fileName: String): String?
+    fun exportToDownloads(displayName: String, text: String): Boolean
     fun remove()
 }
