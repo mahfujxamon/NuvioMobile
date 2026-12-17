@@ -2,16 +2,6 @@ name: Android Download Manager CI
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feature/advanced-download-manager
-    paths:
-      - 'androidApp/**'
-      - 'composeApp/**'
-      - 'gradle/**'
-      - '*.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/android-download-manager-ci.yml'
 
 permissions:
   contents: read
