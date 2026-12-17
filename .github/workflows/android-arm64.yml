@@ -42,18 +42,17 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Configure release signing
+      - name: Configure APK signing
+        id: signing
         shell: bash
         run: |
           set -euo pipefail
 
-          if [[ -z "${RELEASE_PROPERTIES_BASE64}" ]]; then
-            echo "::error::Missing GitHub Actions secret NUVIO_LOCAL_PROPERTIES_BASE64. Configure the same release secrets used by android-release.yml in Settings > Secrets and variables > Actions."
-            exit 1
-          fi
-          if [[ -z "${RELEASE_KEYSTORE_BASE64}" ]]; then
-            echo "::error::Missing GitHub Actions secret NUVIO_RELEASE_KEYSTORE_BASE64. Configure the same release keystore secret used by android-release.yml."
-            exit 1
+          if [[ -z "${RELEASE_PROPERTIES_BASE64}" || -z "${RELEASE_KEYSTORE_BASE64}" ]]; then
+            echo "::warning::Release signing secrets are not configured for this workflow. Building an installable CI test APK with the Android debug key. This APK is not a production release and will not update an installation signed with the official release key."
+            echo "use_debug_signing=true" >> "${GITHUB_OUTPUT}"
+            echo "mode=debug-signed-test" >> "${GITHUB_OUTPUT}"
+            exit 0
           fi
 
           keystore_path="${RUNNER_TEMP}/nuvio-release.jks"
@@ -80,8 +79,11 @@ jobs:
             exit 1
           fi
 
+          echo "use_debug_signing=false" >> "${GITHUB_OUTPUT}"
+          echo "mode=release-signed" >> "${GITHUB_OUTPUT}"
+
       - name: Build full release APKs
-        run: ./gradlew :androidApp:assembleFullRelease --no-daemon --console=plain --stacktrace --max-workers=2 -PreleaseMinifyEnabled=false
+        run: ./gradlew :androidApp:assembleFullRelease --no-daemon --console=plain --stacktrace --max-workers=2 -PreleaseMinifyEnabled=false -PciUseDebugSigning=${{ steps.signing.outputs.use_debug_signing }}
         env:
           CI: true
 
@@ -97,13 +99,13 @@ jobs:
             find androidApp/build/outputs/apk -type f -name '*.apk' -print
             exit 1
           fi
-          cp "$APK" build-artifacts/NuvioMobile-full-arm64-v8a-release.apk
+          cp "$APK" "build-artifacts/NuvioMobile-full-arm64-v8a-${{ steps.signing.outputs.mode }}.apk"
           sha256sum build-artifacts/*.apk | tee build-artifacts/SHA256SUMS.txt
 
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@v4
         with:
-          name: NuvioMobile-full-arm64-v8a-release
+          name: NuvioMobile-full-arm64-v8a-${{ steps.signing.outputs.mode }}
           path: build-artifacts/*
           if-no-files-found: error
           retention-days: 14
