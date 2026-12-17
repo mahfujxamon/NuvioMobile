@@ -3,11 +3,14 @@ package com.nuvio.app.features.downloads
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Context
 import android.net.Network
 import android.os.Build
+import android.os.Environment
 import android.os.PersistableBundle
 import android.os.SystemClock
+import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.work.BackoffPolicy
@@ -120,6 +123,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
         store.remove(fileName)
         transfer?.let(::cancelScheduled)
         transfer?.let { DownloadsLiveStatusPlatform.removeNotification(it.item.id) }
+        removeGalleryVideo(fileName)
         cleanupScope.launch {
             lock(fileName).withLock {
                 if (store.get(fileName) == null) {
@@ -193,6 +197,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 if (partial != destination && !partial.renameTo(destination)) {
                     throw IOException("Could not finalize the downloaded file")
                 }
+                publishVideoToGallery(destination)
                 val bytes = destination.length()
                 current.copy(item = current.item.copy(
                     status = DownloadStatus.Completed,
@@ -215,6 +220,67 @@ internal class AndroidDownloadScheduler(val context: Context) {
         } finally {
             if (network != null) withContext(NonCancellable + Dispatchers.IO) { client.connectionPool.evictAll() }
         }
+    }
+
+
+    private fun publishVideoToGallery(file: File) {
+        val mimeType = when (file.extension.lowercase()) {
+            "mp4", "m4v" -> "video/mp4"
+            "mkv" -> "video/x-matroska"
+            "webm" -> "video/webm"
+            "mov" -> "video/quicktime"
+            "avi" -> "video/x-msvideo"
+            "3gp" -> "video/3gpp"
+            else -> return
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val resolver = context.contentResolver
+        val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val relativePath = Environment.DIRECTORY_MOVIES + "/Nuvio/"
+        val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE)
+        resolver.query(collection, projection,
+            MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + MediaStore.MediaColumns.RELATIVE_PATH + "=?",
+            arrayOf(file.name, relativePath), null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val size = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE))
+                val uri = android.content.ContentUris.withAppendedId(
+                    collection, cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)),
+                )
+                if (size == file.length()) return
+                resolver.delete(uri, null, null)
+            }
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values)
+            ?: throw IOException("Could not publish the downloaded video to Gallery")
+        try {
+            val output = resolver.openOutputStream(uri, "w")
+                ?: throw IOException("Could not open the Gallery video destination")
+            file.inputStream().use { input -> output.use { input.copyTo(it) } }
+            val visible = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            check(resolver.update(uri, visible, null, null) == 1) {
+                "Could not make the downloaded video visible in Gallery"
+            }
+        } catch (error: Exception) {
+            resolver.delete(uri, null, null)
+            throw error
+        }
+    }
+
+    private fun removeGalleryVideo(fileName: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val relativePath = Environment.DIRECTORY_MOVIES + "/Nuvio/"
+        context.contentResolver.delete(collection,
+            MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + MediaStore.MediaColumns.RELATIVE_PATH + "=?",
+            arrayOf(fileName, relativePath),
+        )
     }
 
     fun isActive(transfer: AndroidDownloadTransfer): Boolean = store.get(transfer.item.fileName)?.let {
