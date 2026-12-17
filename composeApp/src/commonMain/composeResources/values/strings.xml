@@ -1,4 +1,9 @@
 <resources>
+    <string name="downloads_live_queued">Waiting in download queue</string>
+    <string name="downloads_start_queued">Start next download</string>
+    <string name="downloads_save_subtitles">Save subtitles separately</string>
+    <string name="downloads_subtitles_exported">Subtitles saved to Downloads/Nuvio/Subtitles</string>
+    <string name="downloads_subtitles_export_empty">No downloadable external subtitles were found</string>
     <string name="theme_gold">Gold</string>
     <string name="theme_jade">Jade</string>
     <string name="theme_rose_gold">Rose Gold</string>
