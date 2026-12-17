@@ -20,6 +20,7 @@ internal actual object DownloadsPlatformDownloader {
     private val observerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     fun initialize(context: Context) {
+        DownloadSubtitleMediaStore.resolver = context.applicationContext.contentResolver
         scheduler(context)
     }
 
