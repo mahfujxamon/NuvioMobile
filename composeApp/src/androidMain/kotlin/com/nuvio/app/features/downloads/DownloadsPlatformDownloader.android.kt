@@ -51,12 +51,13 @@ internal actual object DownloadsPlatformDownloader {
                     if (current == null || current.generation != transfer.generation) return@takeWhile false
                     val item = current.item
                     when (item.status) {
+                        DownloadStatus.Queued -> Unit
                         DownloadStatus.Downloading -> onProgress(item.downloadedBytes, item.totalBytes)
                         DownloadStatus.Completed -> onSuccess(checkNotNull(item.localFileUri), item.totalBytes)
                         DownloadStatus.Failed -> onFailure(item.errorMessage ?: "Download failed")
                         DownloadStatus.Paused -> onPaused()
                     }
-                    item.status == DownloadStatus.Downloading
+                    item.status == DownloadStatus.Downloading || item.status == DownloadStatus.Queued
                 }.collect()
         }
         return object : DownloadsTaskHandle {
