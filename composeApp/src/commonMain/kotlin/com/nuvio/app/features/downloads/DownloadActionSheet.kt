@@ -78,6 +78,11 @@ internal fun DownloadActionSheet(
             DownloadSheetHeader(item = item, watchStatus = watchStatus)
             NuvioBottomSheetDivider()
             when (item.status) {
+                DownloadStatus.Queued -> NuvioBottomSheetActionRow(
+                    icon = Icons.Rounded.Download,
+                    title = stringResource(Res.string.downloads_start_queued),
+                    onClick = { dismissAfter(onToggleTransfer) },
+                )
                 DownloadStatus.Completed -> NuvioBottomSheetActionRow(
                     icon = Icons.Rounded.PlayArrow,
                     title = stringResource(
